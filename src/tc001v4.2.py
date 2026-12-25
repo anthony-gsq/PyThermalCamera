@@ -18,7 +18,8 @@ print('a z: Increase/Decrease Blur')
 print('s x: Floating High and Low Temp Label Threshold')
 print('d c: Change Interpolated scale Note: This will not change the window size on the Pi')
 print('f v: Contrast')
-print('q w: Fullscreen Windowed (note going back to windowed does not seem to work on the Pi!)')
+print('w : Toggle fullscreen (note going back to windowed does not seem to work on the Pi!)')
+print('q : Quit (closing the window also quits)')
 print('r t: Record and Stop')
 print('p : Snapshot')
 print('m : Cycle through ColorMaps')
@@ -141,6 +142,7 @@ rad = 0 #blur radius
 threshold = 2
 hud = True
 recording = False
+canDetectClose = False #set once the window reports itself visible
 elapsed = "00:00:00"
 snaptime = "None"
 
@@ -362,11 +364,11 @@ while(cap.isOpened()):
 			if dispFullscreen == False and isPi == False:
 				cv2.resizeWindow('Thermal', newWidth,newHeight)
 
-		if keyPress == ord('q'): #enable fullscreen
+		if keyPress == ord('w') and dispFullscreen == False: #w toggles fullscreen: enable
 			dispFullscreen = True
 			cv2.namedWindow('Thermal',cv2.WND_PROP_FULLSCREEN)
 			cv2.setWindowProperty('Thermal',cv2.WND_PROP_FULLSCREEN,cv2.WINDOW_FULLSCREEN)
-		if keyPress == ord('w'): #disable fullscreen
+		elif keyPress == ord('w'): #w toggles fullscreen: disable
 			dispFullscreen = False
 			cv2.namedWindow('Thermal',cv2.WINDOW_GUI_NORMAL)
 			cv2.setWindowProperty('Thermal',cv2.WND_PROP_AUTOSIZE,cv2.WINDOW_GUI_NORMAL)
@@ -418,12 +420,23 @@ while(cap.isOpened()):
 		if keyPress == ord('p'): #f to finish reording
 			snaptime = snapshot(heatmap)
 
-		if keyPress == ord('q'):
+		if keyPress == ord('q'): #q to quit
 			break
-			capture.release()
-			cv2.destroyAllWindows()
-		
+
+		#quit when the window is closed, if this OpenCV build can tell (some report -1 for this property,
+		#and Qt builds raise an error once the window is gone)
+		try:
+			windowVisible = cv2.getWindowProperty('Thermal', cv2.WND_PROP_VISIBLE)
+		except cv2.error:
+			windowVisible = 0
+		if windowVisible >= 1:
+			canDetectClose = True
+		elif canDetectClose:
+			break
+
 
 #finalise a recording that was still running when the program stopped
 if recording == True:
 	videoOut.release()
+cap.release()
+cv2.destroyAllWindows()
