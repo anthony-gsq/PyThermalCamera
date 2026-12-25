@@ -1,6 +1,8 @@
 # PyThermalcam
 Python Software to use the Topdon TC001 Thermal Camera on Linux and the Raspberry Pi. It **may** work with other similar cameras! Please feed back if it does!
 
+The AMPBANK M256 (USB ID 3474:4321) is also supported. Its frames are 256x386 rather than 256x384: two extra info rows sit between the image and the temperature data, and tc001v4.2.py skips them automatically.
+
 Huge kudos to LeoDJ on the EEVBlog forum for reverse engineering the image format from these kind of cameras (InfiRay P2 Pro) to get the raw temperature data!
 https://www.eevblog.com/forum/thermal-imaging/infiray-and-their-p2-pro-discussion/200/
 Check out Leo's Github here: https://github.com/LeoDJ/P2Pro-Viewer/tree/main
@@ -74,9 +76,9 @@ In src you will find two programs:
 
 **tc001v4.2.py** The main program!
 
-To run it plug in the thermal camera and run: **v4l2-ctl --list-devices** to list the devices on the system. You will need its device number.
+To run it plug in the thermal camera and run: **python3 tc001v4.2.py**
 
-Assuming the device number is 0 simply issue: **python3 tc001v4.2.py --device 0**
+A Topdon TC001, InfiRay P2 Pro or AMPBANK M256 is found automatically by its USB id. For other cameras, run **v4l2-ctl --list-devices** to find the device number, then pass it, e.g. **python3 tc001v4.2.py --device 0**
 
 **Note**
 This is in Alpha. No error checking has been implemented yet! So if the program tries to start, then quits, either a camera is not connected, or you have entered the wrong device number.

@@ -29,6 +29,8 @@ import numpy as np
 import argparse
 import time
 import io
+import glob
+import os
 
 #We need to know if we are running on the Pi, because openCV behaves a little oddly on all the builds!
 #https://raspberrypi.stackexchange.com/questions/5100/detect-that-a-python-program-is-running-on-the-pi
@@ -41,14 +43,53 @@ def is_raspberrypi():
 
 isPi = is_raspberrypi()
 
+#Known thermal cameras, by USB vendor:product id
+knownCameras = {
+	('3474', '4321'): 'AMPBANK M256',
+	('0bda', '5830'): 'Topdon TC001 / InfiRay P2 Pro',
+	('0bda', '5840'): 'Topdon TC001',
+}
+
+#Return (device number, name) of the first known thermal camera, or (None, None)
+def findCamera():
+	nodes = glob.glob('/dev/video[0-9]*')
+	nodes.sort(key=lambda node: int(node[len('/dev/video'):]))
+	for node in nodes:
+		name = os.path.basename(node)
+		#Each camera has a capture node (index 0) and a metadata node; skip the metadata one
+		try:
+			with open('/sys/class/video4linux/'+name+'/index') as f:
+				if f.read().strip() != '0':
+					continue
+		except Exception:
+			pass
+		#Walk up from the video node to the USB device to read its ids
+		path = os.path.realpath('/sys/class/video4linux/'+name+'/device')
+		for i in range(4):
+			try:
+				with open(os.path.join(path, 'idVendor')) as v, open(os.path.join(path, 'idProduct')) as p:
+					ids = (v.read().strip().lower(), p.read().strip().lower())
+			except Exception:
+				path = os.path.dirname(path)
+				continue
+			if ids in knownCameras:
+				return int(name[len('video'):]), knownCameras[ids]
+			break
+	return None, None
+
 parser = argparse.ArgumentParser()
-parser.add_argument("--device", type=int, default=0, help="Video Device number e.g. 0, use v4l2-ctl --list-devices")
+parser.add_argument("--device", type=int, default=None, help="Video Device number e.g. 0, use v4l2-ctl --list-devices (default: find a TC001 or M256 automatically)")
 args = parser.parse_args()
 	
-if args.device:
+if args.device is not None:
 	dev = args.device
 else:
-	dev = 0
+	dev, camName = findCamera()
+	if dev is None:
+		print('No TC001 or M256 found by USB id, trying /dev/video0 (use --device to choose another)')
+		dev = 0
+	else:
+		print('Found '+camName+' at /dev/video'+str(dev))
 	
 #init video
 cap = cv2.VideoCapture('/dev/video'+str(dev), cv2.CAP_V4L)
@@ -58,7 +99,13 @@ cap = cv2.VideoCapture('/dev/video'+str(dev), cv2.CAP_V4L)
 if isPi == True:
 	cap.set(cv2.CAP_PROP_CONVERT_RGB, 0.0)
 else:
-	cap.set(cv2.CAP_PROP_CONVERT_RGB, False)
+	cap.set(cv2.CAP_PROP_CONVERT_RGB, 0.0) #newer OpenCV requires a number, not False
+
+#The AMPBANK M256 offers YUYV 256x194 and 256x386 and may start in the 194-row mode.
+#Ask for 256x386 unless the camera is already in the TC001's 256x384 mode.
+if int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != 384:
+	cap.set(cv2.CAP_PROP_FRAME_WIDTH, 256)
+	cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 386)
 
 #256x192 General settings
 width = 256 #Sensor width
@@ -97,13 +144,19 @@ while(cap.isOpened()):
 	# Capture frame-by-frame
 	ret, frame = cap.read()
 	if ret == True:
-		imdata,thdata = np.array_split(frame, 2)
+		if frame.shape[0] == 386:
+			#AMPBANK M256 (USB 3474:4321): 192 image rows, 2 info rows, then 192 temperature rows
+			imdata = frame[0:192]
+			thdata = frame[194:386]
+		else:
+			#Topdon TC001 / InfiRay P2 Pro: 192 image rows, then 192 temperature rows
+			imdata,thdata = np.array_split(frame, 2)
 		#now parse the data from the bottom frame and convert to temp!
 		#https://www.eevblog.com/forum/thermal-imaging/infiray-and-their-p2-pro-discussion/200/
 		#Huge props to LeoDJ for figuring out how the data is stored and how to compute temp from it.
 		#grab data from the center pixel...
-		hi = thdata[96][128][0]
-		lo = thdata[96][128][1]
+		hi = int(thdata[96][128][0])
+		lo = int(thdata[96][128][1])
 		#print(hi,lo)
 		lo = lo*256
 		rawtemp = hi+lo
@@ -114,11 +167,11 @@ while(cap.isOpened()):
 		#break
 
 		#find the max temperature in the frame
-		lomax = thdata[...,1].max()
+		lomax = int(thdata[...,1].max())
 		posmax = thdata[...,1].argmax()
 		#since argmax returns a linear index, convert back to row and col
 		mcol,mrow = divmod(posmax,width)
-		himax = thdata[mcol][mrow][0]
+		himax = int(thdata[mcol][mrow][0])
 		lomax=lomax*256
 		maxtemp = himax+lomax
 		maxtemp = (maxtemp/64)-273.15
@@ -126,11 +179,11 @@ while(cap.isOpened()):
 
 		
 		#find the lowest temperature in the frame
-		lomin = thdata[...,1].min()
+		lomin = int(thdata[...,1].min())
 		posmin = thdata[...,1].argmin()
 		#since argmax returns a linear index, convert back to row and col
 		lcol,lrow = divmod(posmin,width)
-		himin = thdata[lcol][lrow][0]
+		himin = int(thdata[lcol][lrow][0])
 		lomin=lomin*256
 		mintemp = himin+lomin
 		mintemp = (mintemp/64)-273.15
