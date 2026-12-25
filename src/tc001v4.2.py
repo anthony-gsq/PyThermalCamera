@@ -227,8 +227,10 @@ while(cap.isOpened()):
 			bgr = np.ascontiguousarray(np.rot90(bgr, -rotation))
 		#Contrast
 		bgr = cv2.convertScaleAbs(bgr, alpha=alpha)#Contrast
-		#bicubic interpolate, upscale and blur
-		bgr = cv2.resize(bgr,(newWidth,newHeight),interpolation=cv2.INTER_CUBIC)#Scale up!
+		#linear interpolate, upscale and blur
+		#(linear rather than bicubic: bicubic overshoots at sharp edges, making hot edges look hotter
+		#and their surroundings colder than they are; linear never invents colours)
+		bgr = cv2.resize(bgr,(newWidth,newHeight),interpolation=cv2.INTER_LINEAR)#Scale up!
 		if rad>0:
 			bgr = cv2.blur(bgr,(rad,rad))
 
