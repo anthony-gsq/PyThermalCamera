@@ -107,21 +107,25 @@ else:
 	else:
 		print('Found '+camName+' at /dev/video'+str(dev))
 	
-#init video
-cap = cv2.VideoCapture('/dev/video'+str(dev), cv2.CAP_V4L)
-#cap = cv2.VideoCapture(0)
-#pull in the video but do NOT automatically convert to RGB, else it breaks the temperature data!
-#https://stackoverflow.com/questions/63108721/opencv-setting-videocap-property-to-cap-prop-convert-rgb-generates-weird-boolean
-if isPi == True:
-	cap.set(cv2.CAP_PROP_CONVERT_RGB, 0.0)
-else:
-	cap.set(cv2.CAP_PROP_CONVERT_RGB, 0.0) #newer OpenCV requires a number, not False
+#init video (a function, so the camera can be reopened if it is unplugged and plugged back in)
+def openCamera(dev):
+	cap = cv2.VideoCapture('/dev/video'+str(dev), cv2.CAP_V4L)
+	#cap = cv2.VideoCapture(0)
+	#pull in the video but do NOT automatically convert to RGB, else it breaks the temperature data!
+	#https://stackoverflow.com/questions/63108721/opencv-setting-videocap-property-to-cap-prop-convert-rgb-generates-weird-boolean
+	if isPi == True:
+		cap.set(cv2.CAP_PROP_CONVERT_RGB, 0.0)
+	else:
+		cap.set(cv2.CAP_PROP_CONVERT_RGB, 0.0) #newer OpenCV requires a number, not False
 
-#The AMPBANK M256 offers YUYV 256x194 and 256x386 and may start in the 194-row mode.
-#Ask for 256x386 unless the camera is already in the TC001's 256x384 mode.
-if int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != 384:
-	cap.set(cv2.CAP_PROP_FRAME_WIDTH, 256)
-	cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 386)
+	#The AMPBANK M256 offers YUYV 256x194 and 256x386 and may start in the 194-row mode.
+	#Ask for 256x386 unless the camera is already in the TC001's 256x384 mode.
+	if int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != 384:
+		cap.set(cv2.CAP_PROP_FRAME_WIDTH, 256)
+		cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 386)
+	return cap
+
+cap = openCamera(dev)
 
 #256x192 General settings
 width = 256 #Sensor width
@@ -152,6 +156,19 @@ def rec():
 	videoOut = cv2.VideoWriter(now+'output.avi', cv2.VideoWriter_fourcc(*'XVID'),25, (newWidth,newHeight))
 	return(videoOut)
 
+#True once the window has been closed, if this OpenCV build can tell (some report -1 for this
+#property, and Qt builds raise an error once the window is gone)
+def windowClosed():
+	global canDetectClose
+	try:
+		visible = cv2.getWindowProperty('Thermal', cv2.WND_PROP_VISIBLE)
+	except cv2.error:
+		visible = 0
+	if visible >= 1:
+		canDetectClose = True
+		return False
+	return canDetectClose
+
 def snapshot(heatmap):
 	#I would put colons in here, but it Win throws a fit if you try and open them!
 	now = time.strftime("%Y%m%d-%H%M%S") 
@@ -160,9 +177,37 @@ def snapshot(heatmap):
 	return snaptime
  
 
-while(cap.isOpened()):
+cameraLost = False
+heatmap = None
+while True:
 	# Capture frame-by-frame
-	ret, frame = cap.read()
+	if cap.isOpened():
+		ret, frame = cap.read()
+	else:
+		ret = False
+	if ret == False:
+		#camera unplugged or not responding: keep the window responsive and try to reconnect every second
+		#(previously the loop spun here at full CPU with the window frozen and q not working)
+		if cameraLost == False:
+			print('Camera not responding, trying to reconnect every second (q to quit)')
+			cameraLost = True
+		if heatmap is not None:
+			lost = heatmap.copy()
+			drawTemp(lost, 'Camera disconnected - reconnecting...', 10, lost.shape[0]//2)
+			cv2.imshow('Thermal',lost)
+		keyPress = cv2.waitKey(1000)
+		if keyPress == ord('q') or windowClosed():
+			break
+		cap.release()
+		if args.device is None: #it may come back under a different device number
+			found, camName = findCamera()
+			if found is not None:
+				dev = found
+		cap = openCamera(dev)
+		continue
+	if cameraLost == True:
+		print('Camera reconnected')
+		cameraLost = False
 	if ret == True:
 		if frame.shape[0] == 386:
 			#AMPBANK M256 (USB 3474:4321): 192 image rows, 2 info rows, then 192 temperature rows
@@ -423,15 +468,8 @@ while(cap.isOpened()):
 		if keyPress == ord('q'): #q to quit
 			break
 
-		#quit when the window is closed, if this OpenCV build can tell (some report -1 for this property,
-		#and Qt builds raise an error once the window is gone)
-		try:
-			windowVisible = cv2.getWindowProperty('Thermal', cv2.WND_PROP_VISIBLE)
-		except cv2.error:
-			windowVisible = 0
-		if windowVisible >= 1:
-			canDetectClose = True
-		elif canDetectClose:
+		#quit when the window is closed
+		if windowClosed():
 			break
 
 
