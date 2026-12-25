@@ -227,7 +227,9 @@ while True:
 		rawtemp = hi+lo
 		#print(rawtemp)
 		temp = (rawtemp/64)-273.15
-		temp = round(temp,2)
+		#one decimal: the sensor resolves ~0.04 C differences, but absolute accuracy is only about +/-2 C,
+		#so a second decimal would just be noise
+		temp = round(temp,1)
 		#print(temp)
 		#break
 
@@ -244,17 +246,17 @@ while True:
 		#since argmax returns a linear index, convert back to row and col
 		mcol,mrow = divmod(posmax,width)
 		maxtemp = (int(rawdata[mcol][mrow])/64)-273.15
-		maxtemp = round(maxtemp,2)
+		maxtemp = round(maxtemp,1)
 
 		#find the lowest temperature in the frame
 		posmin = rawdata.argmin()
 		lcol,lrow = divmod(posmin,width)
 		mintemp = (int(rawdata[lcol][lrow])/64)-273.15
-		mintemp = round(mintemp,2)
+		mintemp = round(mintemp,1)
 
 		#find the average temperature in the frame
 		avgtemp = (rawdata.mean()/64)-273.15
-		avgtemp = round(avgtemp,2)
+		avgtemp = round(avgtemp,1)
 
 		
 
