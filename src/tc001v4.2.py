@@ -23,6 +23,7 @@ print('r t: Record and Stop')
 print('p : Snapshot')
 print('m : Cycle through ColorMaps')
 print('h : Toggle HUD')
+print('o 8: Rotate 90 degrees clockwise')
 
 import cv2
 import numpy as np
@@ -78,6 +79,7 @@ def findCamera():
 	return None, None
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--rotate", type=int, default=0, choices=[0, 90, 180, 270], help="Rotate the display clockwise by this many degrees (o or 8 rotates while running)")
 parser.add_argument("--device", type=int, default=None, help="Video Device number e.g. 0, use v4l2-ctl --list-devices (default: find a TC001 or M256 automatically)")
 args = parser.parse_args()
 	
@@ -110,6 +112,9 @@ if int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != 384:
 #256x192 General settings
 width = 256 #Sensor width
 height = 192 #sensor height
+rotation = args.rotate//90 #quarter turns clockwise
+if rotation % 2 == 1: #portrait, swap the displayed width and height
+	width,height = height,width
 scale = 3 #scale multiplier
 newWidth = width*scale 
 newHeight = height*scale
@@ -166,6 +171,10 @@ while(cap.isOpened()):
 		#print(temp)
 		#break
 
+		#rotate the temperature data to match the displayed image (centre was read above, unrotated)
+		if rotation:
+			thdata = np.rot90(thdata, -rotation)
+
 		#find the max temperature in the frame
 		lomax = int(thdata[...,1].max())
 		posmax = thdata[...,1].argmax()
@@ -201,6 +210,8 @@ while(cap.isOpened()):
 
 		# Convert the real image to RGB
 		bgr = cv2.cvtColor(imdata,  cv2.COLOR_YUV2BGR_YUYV)
+		if rotation: #rotate after colour conversion, YUYV pixel pairs can't be rotated
+			bgr = np.ascontiguousarray(np.rot90(bgr, -rotation))
 		#Contrast
 		bgr = cv2.convertScaleAbs(bgr, alpha=alpha)#Contrast
 		#bicubic interpolate, upscale and blur
@@ -387,6 +398,17 @@ while(cap.isOpened()):
 			colormap += 1
 			if colormap == 11:
 				colormap = 0
+
+		if keyPress == ord('o') or keyPress == ord('8'): #o or 8 to rotate 90 degrees clockwise (Qt builds of OpenCV never report a capital R)
+			if recording == True:
+				print('Stop recording (t) before rotating')
+			else:
+				rotation = (rotation + 1) % 4
+				width,height = height,width
+				newWidth = width*scale
+				newHeight = height*scale
+				if dispFullscreen == False and isPi == False:
+					cv2.resizeWindow('Thermal', newWidth,newHeight)
 
 		if keyPress == ord('r') and recording == False: #r to start reording
 			videoOut = rec()
