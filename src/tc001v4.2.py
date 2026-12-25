@@ -188,35 +188,25 @@ while(cap.isOpened()):
 		if rotation:
 			thdata = np.rot90(thdata, -rotation)
 
+		#combine the two bytes of every pixel into its full 16-bit value (Kelvin x 64), so max/min/avg
+		#use the whole temperature, not just the high byte (one high-byte step is 4 degrees)
+		rawdata = thdata[...,0].astype(np.uint16) | (thdata[...,1].astype(np.uint16) << 8)
+
 		#find the max temperature in the frame
-		lomax = int(thdata[...,1].max())
-		posmax = thdata[...,1].argmax()
+		posmax = rawdata.argmax()
 		#since argmax returns a linear index, convert back to row and col
 		mcol,mrow = divmod(posmax,width)
-		himax = int(thdata[mcol][mrow][0])
-		lomax=lomax*256
-		maxtemp = himax+lomax
-		maxtemp = (maxtemp/64)-273.15
+		maxtemp = (int(rawdata[mcol][mrow])/64)-273.15
 		maxtemp = round(maxtemp,2)
 
-		
 		#find the lowest temperature in the frame
-		lomin = int(thdata[...,1].min())
-		posmin = thdata[...,1].argmin()
-		#since argmax returns a linear index, convert back to row and col
+		posmin = rawdata.argmin()
 		lcol,lrow = divmod(posmin,width)
-		himin = int(thdata[lcol][lrow][0])
-		lomin=lomin*256
-		mintemp = himin+lomin
-		mintemp = (mintemp/64)-273.15
+		mintemp = (int(rawdata[lcol][lrow])/64)-273.15
 		mintemp = round(mintemp,2)
 
 		#find the average temperature in the frame
-		loavg = thdata[...,1].mean()
-		hiavg = thdata[...,0].mean()
-		loavg=loavg*256
-		avgtemp = loavg+hiavg
-		avgtemp = (avgtemp/64)-273.15
+		avgtemp = (rawdata.mean()/64)-273.15
 		avgtemp = round(avgtemp,2)
 
 		
