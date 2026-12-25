@@ -410,7 +410,8 @@ while(cap.isOpened()):
 			videoOut = rec()
 			recording = True
 			start = time.time()
-		if keyPress == ord('t'): #f to finish reording
+		if keyPress == ord('t') and recording == True: #t to finish recording
+			videoOut.release() #finalise the file, otherwise the .avi may be unplayable
 			recording = False
 			elapsed = "00:00:00"
 
@@ -422,3 +423,7 @@ while(cap.isOpened()):
 			capture.release()
 			cv2.destroyAllWindows()
 		
+
+#finalise a recording that was still running when the program stopped
+if recording == True:
+	videoOut.release()
