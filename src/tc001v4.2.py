@@ -44,6 +44,19 @@ def is_raspberrypi():
 
 isPi = is_raspberrypi()
 
+#Temperature labels: bigger, with a thick black outline so they read on any colour
+tempFont = cv2.FONT_HERSHEY_SIMPLEX
+tempFontScale = 0.7
+def drawTemp(img, text, x, y):
+	(tw, th), base = cv2.getTextSize(text, tempFont, tempFontScale, 2)
+	h, w = img.shape[:2]
+	if x + tw > w - 2: #keep the label on screen: put it on the left of its point instead
+		x = x - tw - 20
+	x = max(2, x)
+	y = min(max(th + 2, y), h - base - 2)
+	cv2.putText(img, text, (x, y), tempFont, tempFontScale, (0, 0, 0), 5, cv2.LINE_AA)
+	cv2.putText(img, text, (x, y), tempFont, tempFontScale, (0, 255, 255), 2, cv2.LINE_AA)
+
 #Known thermal cameras, by USB vendor:product id
 knownCameras = {
 	('3474', '4321'): 'AMPBANK M256',
@@ -268,10 +281,7 @@ while(cap.isOpened()):
 		cv2.line(heatmap,(int(newWidth/2)+20,int(newHeight/2)),\
 		(int(newWidth/2)-20,int(newHeight/2)),(0,0,0),1) #hline
 		#show temp
-		cv2.putText(heatmap,str(temp)+' C', (int(newWidth/2)+10, int(newHeight/2)-10),\
-		cv2.FONT_HERSHEY_SIMPLEX, 0.45,(0, 0, 0), 2, cv2.LINE_AA)
-		cv2.putText(heatmap,str(temp)+' C', (int(newWidth/2)+10, int(newHeight/2)-10),\
-		cv2.FONT_HERSHEY_SIMPLEX, 0.45,(0, 255, 255), 1, cv2.LINE_AA)
+		drawTemp(heatmap, str(temp)+' C', int(newWidth/2)+10, int(newHeight/2)-10)
 
 		if hud==True:
 			# display black box for our data
@@ -311,19 +321,13 @@ while(cap.isOpened()):
 		if maxtemp > avgtemp+threshold:
 			cv2.circle(heatmap, (mrow*scale, mcol*scale), 5, (0,0,0), 2)
 			cv2.circle(heatmap, (mrow*scale, mcol*scale), 5, (0,0,255), -1)
-			cv2.putText(heatmap,str(maxtemp)+' C', ((mrow*scale)+10, (mcol*scale)+5),\
-			cv2.FONT_HERSHEY_SIMPLEX, 0.45,(0,0,0), 2, cv2.LINE_AA)
-			cv2.putText(heatmap,str(maxtemp)+' C', ((mrow*scale)+10, (mcol*scale)+5),\
-			cv2.FONT_HERSHEY_SIMPLEX, 0.45,(0, 255, 255), 1, cv2.LINE_AA)
+			drawTemp(heatmap, str(maxtemp)+' C', (mrow*scale)+10, (mcol*scale)+8)
 
 		#display floating min temp
 		if mintemp < avgtemp-threshold:
 			cv2.circle(heatmap, (lrow*scale, lcol*scale), 5, (0,0,0), 2)
 			cv2.circle(heatmap, (lrow*scale, lcol*scale), 5, (255,0,0), -1)
-			cv2.putText(heatmap,str(mintemp)+' C', ((lrow*scale)+10, (lcol*scale)+5),\
-			cv2.FONT_HERSHEY_SIMPLEX, 0.45,(0,0,0), 2, cv2.LINE_AA)
-			cv2.putText(heatmap,str(mintemp)+' C', ((lrow*scale)+10, (lcol*scale)+5),\
-			cv2.FONT_HERSHEY_SIMPLEX, 0.45,(0, 255, 255), 1, cv2.LINE_AA)
+			drawTemp(heatmap, str(mintemp)+' C', (lrow*scale)+10, (lcol*scale)+8)
 
 		#display image
 		cv2.imshow('Thermal',heatmap)
